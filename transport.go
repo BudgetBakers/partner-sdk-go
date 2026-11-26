@@ -160,6 +160,27 @@ func (t *transport) doData(ctx context.Context, method, path string, opts reques
 	return json.Unmarshal(env.Data, out)
 }
 
+// doDataIfPresent is do for the operations that answered bare bodies before
+// 0.3.0: it decodes the envelope's data when the body is {"data": {...}},
+// else the bare body, so a deployment that has not wrapped them yet keeps
+// working.
+func (t *transport) doDataIfPresent(ctx context.Context, method, path string, opts requestOptions, out any) error {
+	var raw json.RawMessage
+	if err := t.do(ctx, method, path, opts, &raw); err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	var env map[string]json.RawMessage
+	if json.Unmarshal(raw, &env) == nil {
+		if data := bytes.TrimSpace(env["data"]); len(data) > 0 && data[0] == '{' {
+			return json.Unmarshal(data, out)
+		}
+	}
+	return json.Unmarshal(raw, out)
+}
+
 func pathSegment(s string) string { return url.PathEscape(s) }
 
 func setString(q url.Values, key, value string) {

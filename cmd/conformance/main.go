@@ -622,7 +622,8 @@ var ops = map[string]opFunc{
 			ID               string                   `json:"id"`
 			State            *partner.ConnectionState `json:"state"`
 			ConsentExpiresAt *string                  `json:"consentExpiresAt"`
-		}{c.ID, c.State, c.ConsentExpiresAt}, nil
+			ConsentRevokedAt *string                  `json:"consentRevokedAt"`
+		}{c.ID, c.State, c.ConsentExpiresAt, c.ConsentRevokedAt}, nil
 	},
 	"providersV2.listAll": func(ctx context.Context, e env, args map[string]any) (any, error) {
 		codes := []*string{}

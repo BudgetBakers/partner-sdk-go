@@ -83,10 +83,16 @@ const (
 )
 
 type Connection struct {
-	ID               string           `json:"id"`
-	State            *ConnectionState `json:"state"`
-	ProviderID       *string          `json:"providerId"`
-	ConsentExpiresAt *string          `json:"consentExpiresAt"`
+	ID                    string           `json:"id"`
+	State                 *ConnectionState `json:"state"`
+	ProviderID            *string          `json:"providerId"`
+	ConsentExpiresAt      *string          `json:"consentExpiresAt"`
+	ConsentRevokedAt      *string          `json:"consentRevokedAt"`
+	LastRefreshedAt       *string          `json:"lastRefreshedAt"`
+	NextRefreshPossibleAt *string          `json:"nextRefreshPossibleAt"`
+	// RefreshState is running, succeeded or failed for the newest data fetch;
+	// nil when none has been recorded.
+	RefreshState *string `json:"refreshState"`
 }
 
 type ConnectionCreateResponse struct {
@@ -96,6 +102,7 @@ type ConnectionCreateResponse struct {
 }
 
 type RefreshAccepted struct {
+	ConnectionID          *string `json:"connectionId"`
 	Status                string  `json:"status"`
 	NextRefreshPossibleAt *string `json:"nextRefreshPossibleAt"`
 }
@@ -169,8 +176,10 @@ type Account struct {
 
 type EnrichmentCategory struct {
 	CategoryID      int64   `json:"categoryId"`
+	CategoryKey     *string `json:"categoryKey"`
 	CategoryName    *string `json:"categoryName"`
 	SubcategoryID   *int64  `json:"subcategoryId"`
+	SubcategoryKey  *string `json:"subcategoryKey"`
 	SubcategoryName *string `json:"subcategoryName"`
 }
 
@@ -180,7 +189,8 @@ type Merchant struct {
 	LogoURI *string `json:"logoUri"`
 }
 
-// Enrichment is nil on a transaction when enrichment is disabled for the partner.
+// Enrichment is nil on a transaction that was not enriched when it was
+// ingested (enrichment disabled for the partner at that time).
 type Enrichment struct {
 	Category  *EnrichmentCategory `json:"category"`
 	Merchant  *Merchant           `json:"merchant"`

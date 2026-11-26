@@ -93,16 +93,16 @@ Verify over the raw request body bytes, before any JSON parsing.
 - **Nullability** - only `ID` is guaranteed on Client/Connection/Account
   payloads (plus `SubscriptionStatus` on accounts and `Seq`/`CreatedSeq`/
   `RecordDate` on transactions); every other field is a pointer.
-- **Paths** - reads and creates call `/v2` and unwrap the `{"data": ...}`
-  envelope; the connection lifecycle actions (`Connections.Create/Delete/
-  Refresh/Reconnect/Revoke`) call `/v1`, where they live today.
+- **Paths** - every call goes to `/v2` and unwraps the `{"data": ...}`
+  envelope. The connection lifecycle actions, connect sessions and partner
+  config also accept the bare body they answered before 0.3.0.
   `Clients.GetByExternalID` returns `nil, nil` when nothing matches.
 
 ## Documentation
 
 Guides and the API reference: <https://aisp-docs.bbapi.io>. Package
 documentation: `go doc github.com/budgetbakers/partner-sdk-go`. Questions:
-[integration@budgetbakers.com](mailto:integration@budgetbakers.com).
+[partners@budgetbakers.com](mailto:partners@budgetbakers.com).
 
 ## Licence
 

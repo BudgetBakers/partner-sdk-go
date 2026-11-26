@@ -1,8 +1,7 @@
 // Package partner is the BudgetBakers Partner API server SDK.
 //
-// It follows the Partner API v2 reference; the five connection lifecycle
-// actions (create, delete, refresh, reconnect, revoke) follow the v1.1
-// reference. Calls bound to one end user go through [BudgetBakers.Client],
+// It follows the Partner API v2 reference and unwraps its {"data": ...}
+// envelope. Calls bound to one end user go through [BudgetBakers.Client],
 // which sets the X-Client-Id header. Lists are iterators that walk every page,
 // with a Pages variant for page-level control. Failures are *[APIError]
 // (branch on its Code) or *[UnreachableError]. Money is [Decimal], never a
@@ -115,7 +114,7 @@ type PartnerService struct {
 // GetConfig is capability discovery: the calling partner and its key mode.
 func (s *PartnerService) GetConfig(ctx context.Context) (*PartnerConfigResponse, error) {
 	var out PartnerConfigResponse
-	if err := s.t.do(ctx, http.MethodGet, "/v2/partner/config", requestOptions{}, &out); err != nil {
+	if err := s.t.doDataIfPresent(ctx, http.MethodGet, "/v2/partner/config", requestOptions{}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

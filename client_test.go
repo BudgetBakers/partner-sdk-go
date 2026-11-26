@@ -17,11 +17,18 @@ var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-
 
 const (
 	clientJSON     = `{"id":"c1","externalId":"ext-1","email":"a@example.com","countryCode":"CZ"}`
-	connectionJSON = `{"id":"conn1","state":"Active","providerId":"prov_xf","consentExpiresAt":"2027-01-01T00:00:00Z"}`
+	connectionJSON = `{"id":"conn1","state":"Active","providerId":"prov_xf","consentExpiresAt":"2027-01-01T00:00:00Z","consentRevokedAt":"2026-11-02T09:12:00Z"}`
 	accountJSON    = `{"id":"acc1","name":"Main","type":"Current","balance":"1234.56","currencyCode":"CZK","iban":null,"subscriptionStatus":"Active"}`
 	createdJSON    = `{"connectionId":"conn1","redirectUrl":"https://bank.test/auth","expiresAt":"2026-10-01T10:00:00Z"}`
 	sessionJSON    = `{"sessionId":"s1","hostedUrl":"https://aisp-connect.test.bbapi.dev/s1","expiresAt":"2026-10-01T10:00:00Z"}`
 )
+
+// refreshedJSON is the 202 the API answers to a refresh.
+const refreshedJSON = `{"data":{"connectionId":"conn1","status":"Accepted","nextRefreshPossibleAt":null}}`
+
+func wrappedSession(state string) reply {
+	return ok(`{"data":{"sessionId":"s1","state":"` + state + `","connectionId":null,"resultCode":null,"error":null}}`)
+}
 
 func session(state string) reply {
 	return ok(`{"sessionId":"s1","state":"` + state + `","connectionId":null,"resultCode":null,"error":null}`)
@@ -80,37 +87,37 @@ func TestOperationRoutes(t *testing.T) {
 		{"scope.delete", reply{status: 204}, func(ctx context.Context, c *partner.BudgetBakers) error {
 			return c.Client("c1").Delete(ctx)
 		}, "DELETE", "/v2/clients/c1", "c1"},
-		{"connections.create", reply{status: 201, body: createdJSON}, func(ctx context.Context, c *partner.BudgetBakers) error {
+		{"connections.create", ok(`{"data":` + createdJSON + `}`), func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").Connections.Create(ctx, partner.ConnectionCreateParams{ProviderID: "prov_xf"})
 			return err
-		}, "POST", "/v1/connections", "c1"},
+		}, "POST", "/v2/connections", "c1"},
 		{"connections.get", ok(`{"data":` + connectionJSON + `}`), func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").Connections.Get(ctx, "conn1")
 			return err
 		}, "GET", "/v2/connections/conn1", "c1"},
 		{"connections.delete", reply{status: 204}, func(ctx context.Context, c *partner.BudgetBakers) error {
 			return c.Client("c1").Connections.Delete(ctx, "conn1")
-		}, "DELETE", "/v1/connections/conn1", "c1"},
-		{"connections.refresh", reply{status: 202, body: `{"status":"accepted","nextRefreshPossibleAt":null}`}, func(ctx context.Context, c *partner.BudgetBakers) error {
+		}, "DELETE", "/v2/connections/conn1", "c1"},
+		{"connections.refresh", reply{status: 202, body: refreshedJSON}, func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").Connections.Refresh(ctx, "conn1")
 			return err
-		}, "POST", "/v1/connections/conn1/refresh", "c1"},
-		{"connections.reconnect", reply{status: 201, body: createdJSON}, func(ctx context.Context, c *partner.BudgetBakers) error {
+		}, "POST", "/v2/connections/conn1/refresh", "c1"},
+		{"connections.reconnect", ok(`{"data":` + createdJSON + `}`), func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").Connections.Reconnect(ctx, "conn1", partner.ReconnectParams{})
 			return err
-		}, "POST", "/v1/connections/conn1/reconnect", "c1"},
-		{"connections.revoke", ok(`{}`), func(ctx context.Context, c *partner.BudgetBakers) error {
+		}, "POST", "/v2/connections/conn1/reconnect", "c1"},
+		{"connections.revoke", ok(``), func(ctx context.Context, c *partner.BudgetBakers) error {
 			return c.Client("c1").Connections.Revoke(ctx, "conn1")
-		}, "PATCH", "/v1/connections/conn1/revoke", "c1"},
+		}, "PATCH", "/v2/connections/conn1/revoke", "c1"},
 		{"accounts.get", ok(`{"data":` + accountJSON + `}`), func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").Accounts.Get(ctx, "acc1")
 			return err
 		}, "GET", "/v2/accounts/acc1", "c1"},
-		{"connectSessions.create", reply{status: 201, body: sessionJSON}, func(ctx context.Context, c *partner.BudgetBakers) error {
+		{"connectSessions.create", reply{status: 201, body: `{"data":` + sessionJSON + `}`}, func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").ConnectSessions.Create(ctx, partner.ConnectSessionCreateParams{ReturnURL: "https://app.example.com/cb"})
 			return err
 		}, "POST", "/v2/connect-sessions", "c1"},
-		{"connectSessions.get", session("Fetching"), func(ctx context.Context, c *partner.BudgetBakers) error {
+		{"connectSessions.get", wrappedSession("Fetching"), func(ctx context.Context, c *partner.BudgetBakers) error {
 			_, err := c.Client("c1").ConnectSessions.Get(ctx, "s1")
 			return err
 		}, "GET", "/v2/connect-sessions/s1", "c1"},
@@ -168,6 +175,9 @@ func TestSingleResourcesUnwrapData(t *testing.T) {
 	if err != nil || conn == nil || conn.ID != "conn1" || conn.State == nil || *conn.State != partner.ConnectionStateActive {
 		t.Fatalf("Connections.Get = %+v, %v", conn, err)
 	}
+	if conn.ConsentRevokedAt == nil || *conn.ConsentRevokedAt != "2026-11-02T09:12:00Z" {
+		t.Fatalf("Connections.Get consentRevokedAt = %v", conn.ConsentRevokedAt)
+	}
 
 	f = newFakeAPI(t, ok(`{"data":`+accountJSON+`}`))
 	acc, err := newClient(f, &sleepLog{}).Client("c1").Accounts.Get(ctx, "acc1")
@@ -179,6 +189,85 @@ func TestSingleResourcesUnwrapData(t *testing.T) {
 	}
 }
 
+// The API wraps every single resource; each method returns the resource itself.
+func TestWrappedResponsesUnwrap(t *testing.T) {
+	ctx := context.Background()
+
+	f := newFakeAPI(t, ok(`{"data":`+configBody+`}`))
+	cfg, err := newClient(f, &sleepLog{}).Partner.GetConfig(ctx)
+	if err != nil || cfg == nil || cfg.PartnerID != "p1" || cfg.Mode != partner.ModeSandbox || !cfg.Capabilities.Refresh || cfg.Webhook.SignatureVersion != "v1" {
+		t.Errorf("GetConfig = %+v, %v", cfg, err)
+	}
+
+	f = newFakeAPI(t, reply{status: 201, body: `{"data":` + sessionJSON + `}`})
+	cs, err := newClient(f, &sleepLog{}).Client("c1").ConnectSessions.Create(ctx, partner.ConnectSessionCreateParams{ReturnURL: "https://app.example.com/cb"})
+	if err != nil || cs == nil || cs.SessionID != "s1" || cs.HostedURL == "" || cs.ExpiresAt == "" {
+		t.Errorf("ConnectSessions.Create = %+v, %v", cs, err)
+	}
+
+	f = newFakeAPI(t, ok(`{"data":{"sessionId":"s1","state":"Failed","connectionId":null,"resultCode":"Error","error":"provider_unavailable"}}`))
+	s, err := newClient(f, &sleepLog{}).Client("c1").ConnectSessions.Get(ctx, "s1")
+	if err != nil || s == nil || s.SessionID != "s1" || s.State != partner.SessionFailed || s.ResultCode == nil || *s.ResultCode != partner.ResultError ||
+		s.Error == nil || *s.Error != "provider_unavailable" {
+		t.Errorf("ConnectSessions.Get = %+v, %v", s, err)
+	}
+
+	f = newFakeAPI(t, ok(`{"data":`+createdJSON+`}`))
+	cr, err := newClient(f, &sleepLog{}).Client("c1").Connections.Create(ctx, partner.ConnectionCreateParams{ProviderID: "prov_xf"})
+	if err != nil || cr == nil || cr.ConnectionID != "conn1" || cr.RedirectURL != "https://bank.test/auth" {
+		t.Errorf("Connections.Create = %+v, %v", cr, err)
+	}
+
+	f = newFakeAPI(t, ok(`{"data":`+createdJSON+`}`))
+	rc, err := newClient(f, &sleepLog{}).Client("c1").Connections.Reconnect(ctx, "conn1", partner.ReconnectParams{})
+	if err != nil || rc == nil || rc.ConnectionID != "conn1" || rc.RedirectURL != "https://bank.test/auth" {
+		t.Errorf("Connections.Reconnect = %+v, %v", rc, err)
+	}
+
+	f = newFakeAPI(t, reply{status: 202, body: refreshedJSON})
+	ra, err := newClient(f, &sleepLog{}).Client("c1").Connections.Refresh(ctx, "conn1")
+	if err != nil || ra == nil || ra.Status != "Accepted" || ra.NextRefreshPossibleAt != nil ||
+		ra.ConnectionID == nil || *ra.ConnectionID != "conn1" {
+		t.Errorf("Refresh = %+v, %v", ra, err)
+	}
+
+	f = newFakeAPI(t, ok(`{"data":{"id":"conn1","state":"Active","providerId":"prov_xf","consentExpiresAt":null,`+
+		`"lastRefreshedAt":"2026-11-12T08:00:00Z","nextRefreshPossibleAt":null}}`))
+	conn, err := newClient(f, &sleepLog{}).Client("c1").Connections.Get(ctx, "conn1")
+	if err != nil || conn == nil || conn.LastRefreshedAt == nil || *conn.LastRefreshedAt != "2026-11-12T08:00:00Z" || conn.NextRefreshPossibleAt != nil {
+		t.Errorf("Connections.Get = %+v, %v", conn, err)
+	}
+	if conn != nil && conn.RefreshState != nil {
+		t.Errorf("Connections.Get refreshState = %q, want nil when absent", *conn.RefreshState)
+	}
+
+	f = newFakeAPI(t, ok(`{"data":{"id":"conn1","state":"Active","providerId":"prov_xf","consentExpiresAt":null,`+
+		`"lastRefreshedAt":"2026-11-12T08:00:00Z","nextRefreshPossibleAt":null,"refreshState":"succeeded"}}`))
+	conn, err = newClient(f, &sleepLog{}).Client("c1").Connections.Get(ctx, "conn1")
+	if err != nil || conn == nil || conn.RefreshState == nil || *conn.RefreshState != "succeeded" {
+		t.Errorf("Connections.Get with refreshState = %+v, %v", conn, err)
+	}
+	f = newFakeAPI(t, ok(`{"data":{"id":"conn1","state":"Active","providerId":"prov_xf","consentExpiresAt":null,`+
+		`"lastRefreshedAt":null,"nextRefreshPossibleAt":null,"refreshState":null}}`))
+	conn, err = newClient(f, &sleepLog{}).Client("c1").Connections.Get(ctx, "conn1")
+	if err != nil || conn == nil || conn.RefreshState != nil {
+		t.Errorf("Connections.Get with refreshState null = %+v, %v", conn, err)
+	}
+}
+
+func TestWaitForTerminalReadsWrappedSessions(t *testing.T) {
+	f := newFakeAPI(t, wrappedSession("Fetching"), wrappedSession("Completed"))
+	s, err := newClient(f, &sleepLog{}).Client("c1").ConnectSessions.WaitForTerminal(context.Background(), "s1",
+		partner.WithPollInterval(time.Millisecond))
+	if err != nil || s == nil || s.State != partner.SessionCompleted {
+		t.Fatalf("WaitForTerminal = %+v, %v", s, err)
+	}
+	if n := len(f.recorded()); n != 2 {
+		t.Fatalf("polls = %d, want 2", n)
+	}
+}
+
+// A bare body, as older API versions answered, is still read.
 func TestUnwrappedResponsesStayFlat(t *testing.T) {
 	ctx := context.Background()
 

@@ -153,11 +153,15 @@ const (
 	ReasonConsentExpired              WebhookReasonCode = "consent_expired"
 	ReasonConsentRevoked              WebhookReasonCode = "consent_revoked"
 	ReasonAuthenticationFailed        WebhookReasonCode = "authentication_failed"
+	ReasonAuthenticationDenied        WebhookReasonCode = "authentication_denied"
 	ReasonAuthenticationCanceled      WebhookReasonCode = "authentication_canceled"
 	ReasonAuthenticationTimeout       WebhookReasonCode = "authentication_timeout"
 	ReasonBackgroundRefreshNotAllowed WebhookReasonCode = "background_refresh_not_allowed"
 	ReasonProviderError               WebhookReasonCode = "provider_error"
 	ReasonInternalError               WebhookReasonCode = "internal_error"
+	ReasonNoAccounts                  WebhookReasonCode = "no_accounts"
+	ReasonAccountSelectionTimeout     WebhookReasonCode = "account_selection_timeout"
+	ReasonAccountSelectionCanceled    WebhookReasonCode = "account_selection_canceled"
 )
 
 type WebhookReason struct {

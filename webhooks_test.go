@@ -217,3 +217,40 @@ func TestParseEventEdgeCases(t *testing.T) {
 		t.Fatalf("non-string type: event = %T, want *UnknownEvent", ev)
 	}
 }
+
+func TestParseEventReasonCodes(t *testing.T) {
+	body := func(typ, code string) []byte {
+		return []byte(`{"eventId":"0b1c2d3e-0000-4000-8000-000000000001","type":"` + typ +
+			`","clientId":"c1","connectionId":"conn1","createdAt":"2026-11-23T10:00:00.000Z",` +
+			`"reason":{"code":"` + code + `","message":"m"}}`)
+	}
+	for _, tc := range []struct {
+		typ, code string
+		want      partner.WebhookReasonCode
+	}{
+		{"ConnectionCreateFailed", "no_accounts", partner.ReasonNoAccounts},
+		{"ConnectionReconnectFailed", "account_selection_timeout", partner.ReasonAccountSelectionTimeout},
+		{"ConnectionCreateFailed", "weird_code", partner.WebhookReasonCode("weird_code")},
+		{"AuthenticationFailed", "authentication_denied", partner.ReasonAuthenticationDenied},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			ev, err := partner.ParseEvent(body(tc.typ, tc.code))
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, ok := ev.(*partner.WebhookEvent)
+			if !ok {
+				t.Fatalf("event = %T, want *WebhookEvent", ev)
+			}
+			if e.Reason == nil || e.Reason.Code != tc.want {
+				t.Errorf("reason = %+v, want code %q", e.Reason, tc.want)
+			}
+		})
+	}
+	if partner.ReasonNoAccounts != "no_accounts" || partner.ReasonAccountSelectionTimeout != "account_selection_timeout" {
+		t.Errorf("constants = %q / %q", partner.ReasonNoAccounts, partner.ReasonAccountSelectionTimeout)
+	}
+	if partner.ReasonAuthenticationDenied != "authentication_denied" {
+		t.Errorf("ReasonAuthenticationDenied = %q, want authentication_denied", partner.ReasonAuthenticationDenied)
+	}
+}

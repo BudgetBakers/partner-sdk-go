@@ -31,6 +31,11 @@ func (c *ClientScope) doData(ctx context.Context, method, path string, opts requ
 	return c.t.doData(ctx, method, path, opts, out)
 }
 
+func (c *ClientScope) doDataIfPresent(ctx context.Context, method, path string, opts requestOptions, out any) error {
+	opts.clientID = c.clientID
+	return c.t.doDataIfPresent(ctx, method, path, opts, out)
+}
+
 func (c *ClientScope) idempotencyKey(explicit string) string {
 	if explicit != "" {
 		return explicit
@@ -43,7 +48,6 @@ func (c *ClientScope) Delete(ctx context.Context) error {
 	return c.do(ctx, http.MethodDelete, "/v2/clients/"+pathSegment(c.clientID), requestOptions{}, nil)
 }
 
-// ConnectionsService: the lifecycle actions (create, delete, refresh, reconnect, revoke) live on /v1.
 type ConnectionsService struct {
 	scope *ClientScope
 }
@@ -54,13 +58,13 @@ func (s *ConnectionsService) Create(ctx context.Context, params ConnectionCreate
 		body:           map[string]string{"providerId": params.ProviderID},
 		idempotencyKey: s.scope.idempotencyKey(params.IdempotencyKey),
 	}
-	if err := s.scope.do(ctx, http.MethodPost, "/v1/connections", opts, &out); err != nil {
+	if err := s.scope.doDataIfPresent(ctx, http.MethodPost, "/v2/connections", opts, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// Get returns the stored connection record: state, provider, consent expiry.
+// Get returns the stored connection record: state, provider, consent expiry, last refresh.
 func (s *ConnectionsService) Get(ctx context.Context, connectionID string) (*Connection, error) {
 	var out Connection
 	if err := s.scope.doData(ctx, http.MethodGet, "/v2/connections/"+pathSegment(connectionID), requestOptions{}, &out); err != nil {
@@ -70,12 +74,14 @@ func (s *ConnectionsService) Get(ctx context.Context, connectionID string) (*Con
 }
 
 func (s *ConnectionsService) Delete(ctx context.Context, connectionID string) error {
-	return s.scope.do(ctx, http.MethodDelete, "/v1/connections/"+pathSegment(connectionID), requestOptions{}, nil)
+	return s.scope.do(ctx, http.MethodDelete, "/v2/connections/"+pathSegment(connectionID), requestOptions{}, nil)
 }
 
+// Refresh starts a background refresh. NextRefreshPossibleAt is nil while it
+// runs; read the connection after it finishes.
 func (s *ConnectionsService) Refresh(ctx context.Context, connectionID string) (*RefreshAccepted, error) {
 	var out RefreshAccepted
-	if err := s.scope.do(ctx, http.MethodPost, "/v1/connections/"+pathSegment(connectionID)+"/refresh", requestOptions{}, &out); err != nil {
+	if err := s.scope.doDataIfPresent(ctx, http.MethodPost, "/v2/connections/"+pathSegment(connectionID)+"/refresh", requestOptions{}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -87,7 +93,7 @@ func (s *ConnectionsService) Reconnect(ctx context.Context, connectionID string,
 		body:           struct{}{},
 		idempotencyKey: s.scope.idempotencyKey(params.IdempotencyKey),
 	}
-	if err := s.scope.do(ctx, http.MethodPost, "/v1/connections/"+pathSegment(connectionID)+"/reconnect", opts, &out); err != nil {
+	if err := s.scope.doDataIfPresent(ctx, http.MethodPost, "/v2/connections/"+pathSegment(connectionID)+"/reconnect", opts, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -95,7 +101,7 @@ func (s *ConnectionsService) Reconnect(ctx context.Context, connectionID string,
 
 // Revoke is idempotent: revoking an already Inactive connection succeeds.
 func (s *ConnectionsService) Revoke(ctx context.Context, connectionID string) error {
-	return s.scope.do(ctx, http.MethodPatch, "/v1/connections/"+pathSegment(connectionID)+"/revoke", requestOptions{}, nil)
+	return s.scope.do(ctx, http.MethodPatch, "/v2/connections/"+pathSegment(connectionID)+"/revoke", requestOptions{}, nil)
 }
 
 // ListAccounts returns every account of the connection, all pages walked, Disabled ones included.
@@ -180,7 +186,7 @@ func (s *ConnectSessionsService) Create(ctx context.Context, params ConnectSessi
 	}
 	var out ConnectSessionCreateResponse
 	opts := requestOptions{body: body, idempotencyKey: s.scope.idempotencyKey(params.IdempotencyKey)}
-	if err := s.scope.do(ctx, http.MethodPost, "/v2/connect-sessions", opts, &out); err != nil {
+	if err := s.scope.doDataIfPresent(ctx, http.MethodPost, "/v2/connect-sessions", opts, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -188,7 +194,7 @@ func (s *ConnectSessionsService) Create(ctx context.Context, params ConnectSessi
 
 func (s *ConnectSessionsService) Get(ctx context.Context, sessionID string) (*ConnectSession, error) {
 	var out ConnectSession
-	if err := s.scope.do(ctx, http.MethodGet, "/v2/connect-sessions/"+pathSegment(sessionID), requestOptions{}, &out); err != nil {
+	if err := s.scope.doDataIfPresent(ctx, http.MethodGet, "/v2/connect-sessions/"+pathSegment(sessionID), requestOptions{}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
